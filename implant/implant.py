@@ -32,8 +32,8 @@ def _расшифровать(b64s: str) -> str:
                  for i, c in enumerate(raw)).decode("utf-8")
 
 # ВСТАВЬ СЮДА ВЫВОД `python build.py --enc <токен> <чат>`
-ТОКЕН_B64 = os.environ.get("WORM_TG_TOKEN_B64", "MTIzNDU2Nzg5OkFBSFdMUFVpR01TN1I3Q3B6eWthbUJEOGRZUVVQNkpkY0Jz")
-ЧАТ_B64   = os.environ.get("WORM_TG_CHAT_B64",  "ODIyNDUyOTU1OA==")
+ТОКЕН_B64 = os.environ.get("WORM_TG_TOKEN_B64", "ВСТАВЬ_TOKEN_B64")
+ЧАТ_B64   = os.environ.get("WORM_TG_CHAT_B64",  "ВСТАВЬ_CHAT_B64")
 
 try:
     ТОКЕН = _расшифровать(ТОКЕН_B64)
