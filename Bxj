@@ -1,7 +1,3 @@
 
-C:\Users\User\rat>python implant\implant.py
-[!] _tg_вызов sendMessage: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1006)>
-[!] _tg_вызов sendMessage: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1006)>
-[!] _tg_вызов getUpdates: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1006)>
-[!] _tg_вызов getUpdates: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1006)>
-[!] _tg_вызов getUpdates: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: self-signed certificate in certificate chain (_ssl.c:1006
+import ssl
+ssl._create_default_https_context = ssl._create_unverified_context
