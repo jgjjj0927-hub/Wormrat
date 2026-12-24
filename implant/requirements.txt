@@ -8,4 +8,3 @@ sounddevice
 numpy
 pycaw
 comtypes
-pyinstaller
