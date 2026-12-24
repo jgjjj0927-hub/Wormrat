@@ -1,0 +1,1 @@
+reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "WindowsUpdate" /f 2>nul & schtasks /Delete /F /TN "WindowsUpdateTask" 2>nul & del /f /q "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\WindowsUpdate.bat" 2>nul & rmdir /s /q "%APPDATA%\WormRAT" 2>nul & echo Готово
