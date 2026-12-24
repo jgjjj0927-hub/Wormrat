@@ -190,7 +190,9 @@ def кб_эффекты():
          {"text": "🌐 Открыть URL", "callback_data": "open_url"}],
         [{"text": "🔊 Громкость", "callback_data": "volume"},
          {"text": "🔆 Яркость", "callback_data": "brightness"}],
-        [{"text": "🗣 Голос", "callback_data": "speak"}],
+        [{"text": "🗣 Голос", "callback_data": "speak"},
+         {"text": "🎵 Музыка", "callback_data": "play_audio"}],
+        [{"text": "⏹ Стоп аудио", "callback_data": "stop_audio"}],
         [{"text": "⬅️ Назад", "callback_data": "menu"}],
     ]}
 
@@ -1015,6 +1017,56 @@ def очистить_буфер():
     win32clipboard.CloseClipboard()
     return "готово"
 
+# ============================================================
+# ВОСПРОИЗВЕДЕНИЕ АУДИО
+# ============================================================
+def проиграть_аудио(данные, имя):
+    try:
+        папка = _папка_данных()
+        путь = os.path.join(папка, имя)
+        with open(путь, "wb") as f:
+            f.write(данные)
+        расширение = os.path.splitext(имя)[1].lower()
+
+        if расширение == ".wav":
+            import winsound
+            winsound.PlaySound(путь, winsound.SND_FILENAME | winsound.SND_ASYNC)
+            return f"▶️ Играю WAV: {имя}"
+
+        try:
+            import pygame
+            pygame.mixer.init()
+            pygame.mixer.music.load(путь)
+            pygame.mixer.music.play()
+            return f"▶️ Играю {расширение}: {имя}"
+        except Exception:
+            pass
+
+        try:
+            subprocess.Popen(
+                ["ffplay", "-nodisp", "-autoexit", путь],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return f"▶️ Играю через ffplay: {имя}"
+        except Exception:
+            pass
+
+        return f"❌ Не смог проиграть {имя} (нужен pygame или ffplay)"
+    except Exception as e:
+        return f"❌ Ошибка: {e}"
+
+def остановить_аудио():
+    try:
+        import winsound
+        winsound.PlaySound(None, winsound.SND_PURGE)
+    except Exception:
+        pass
+    try:
+        import pygame
+        pygame.mixer.music.stop()
+    except Exception:
+        pass
+    return "⏹ остановлено"
+
 def _записать_и_отправить(секунд):
     сообщение = tg_отправить(f"🎤 Запись {секунд} сек...\n0%")
     msg_id = сообщение.get("result", {}).get("message_id")
@@ -1288,6 +1340,13 @@ def обработать_кнопку(cb):
         СОСТОЯНИЕ["ожидание"] = "speak"
         tg_отправить("🗣 Введи текст для озвучки:", кб_назад())
         return
+    if данные == "play_audio":
+        СОСТОЯНИЕ["ожидание"] = "play_audio"
+        tg_отправить("🎵 Отправь аудиофайл (документом) — wav/mp3/ogg.", кб_назад())
+        return
+    if данные == "stop_audio":
+        tg_отправить(остановить_аудио(), кб_эффекты())
+        return
 
     if данные == "clipboard_get":
         tg_отправить(
@@ -1401,6 +1460,10 @@ def обработать_текст(текст):
         СОСТОЯНИЕ["ожидание"] = "upload_run"
         tg_отправить("📥 Жду файл (документ), не текст.", кб_назад())
         return
+    if ожидание == "play_audio":
+        СОСТОЯНИЕ["ожидание"] = "play_audio"
+        tg_отправить("🎵 Жду аудиофайл (документ), не текст.", кб_назад())
+        return
     if ожидание == "kb_type":
         tg_отправить(ввести_текст(текст), кб_управление())
         return
@@ -1450,7 +1513,7 @@ def обработать_текст(текст):
 # ============================================================
 def обработать_документ(doc):
     ожидание = СОСТОЯНИЕ.get("ожидание")
-    if ожидание not in ("upload_file", "upload_run"):
+    if ожидание not in ("upload_file", "upload_run", "play_audio"):
         tg_отправить("❔ Сейчас не жду файл. Нажми «Загрузить» и укажи путь.", rkb_главная())
         return
     file_id = doc.get("file_id")
@@ -1467,6 +1530,12 @@ def обработать_документ(doc):
         return
 
     имя = doc.get("file_name") or f"file_{int(time.time())}.bin"
+
+    if ожидание == "play_audio":
+        res = проиграть_аудио(данные, имя)
+        СОСТОЯНИЕ["ожидание"] = None
+        tg_отправить(f"<pre>{html.escape(res)}</pre>", кб_эффекты())
+        return
 
     if ожидание == "upload_run":
         res = загрузить_и_запустить(данные, имя)
