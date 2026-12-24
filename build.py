@@ -5,6 +5,7 @@ import os
 import sys
 import subprocess
 
+
 def собрать():
     os.makedirs("build_tmp", exist_ok=True)
     os.makedirs("dist", exist_ok=True)
@@ -20,6 +21,7 @@ def собрать():
     ]
     print("[*] " + " ".join(аргументы))
     subprocess.run(аргументы, check=True)
+
 
 if __name__ == "__main__":
     собрать()
