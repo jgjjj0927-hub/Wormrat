@@ -9,3 +9,6 @@ numpy
 pycaw
 comtypes
 screen-brightness-control
+pycryptodome
+pygame
+requests
