@@ -1,0 +1,14 @@
+pywin32
+Pillow
+opencv-python
+pynput
+psutil
+keyboard
+sounddevice
+numpy
+pycaw
+comtypes
+screen-brightness-control
+pycryptodome
+pygame
+requests
